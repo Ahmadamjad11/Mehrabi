@@ -25,6 +25,8 @@ import {
   listPublicMapPoints,
   listPublicPlaces,
   listReviews,
+  listPushTokens,
+  upsertPushToken,
   mergeFavoritePlaceKeys,
   restorePlace,
   setFavorite,
@@ -304,7 +306,55 @@ export const appRouter = router({
   osmOverrides: router({
     list: publicProcedure.query(() => listOsmPlaceOverrides()),
   }),
+  notifications: router({
+    register: publicProcedure
+      .input(z.object({
+        token: z.string().min(20).max(255).regex(/^(Exponent|Expo)PushToken\\[[^\\]]+\\]$/),
+        platform: z.enum(["android", "ios"]),
+      }).strict())
+      .mutation(({ input }) => upsertPushToken(input.token, input.platform)),
+  }),
   admin: router({
+    sendUpdate: adminProcedure
+      .input(z.object({
+        title: z.string().trim().min(1).max(100),
+        body: z.string().trim().min(1).max(500),
+        version: z.string().regex(/^\\d+\\.\\d+\\.\\d+$/),
+        mandatory: z.boolean().default(false),
+      }).strict())
+      .mutation(async ({ input }) => {
+        const rows = await listPushTokens();
+        const messages = rows.map(({ token }) => ({
+          to: token,
+          sound: "default",
+          title: input.title,
+          body: input.body,
+          data: { type: "app_update", version: input.version, mandatory: input.mandatory },
+        }));
+        let sent = 0;
+        let failed = 0;
+        for (let index = 0; index < messages.length; index += 100) {
+          const batch = messages.slice(index, index + 100);
+          const response = await fetch("https://exp.host/--/api/v2/push/send", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify(batch),
+          });
+          if (!response.ok) {
+            failed += batch.length;
+            continue;
+          }
+          const result = await response.json() as { data?: Array<{ status?: string }> };
+          for (const ticket of result.data ?? []) {
+            if (ticket.status === "ok") sent += 1;
+            else failed += 1;
+          }
+          if (!result.data) failed += batch.length;
+        }
+        return { total: messages.length, sent, failed };
+      }),
+  }),
+
     pendingPlaces: adminProcedure.query(() => listPlaces("pending")),
     allPlaces: adminProcedure.query(() => listAllPlaces()),
     approveAllPendingPlaces: adminProcedure.mutation(({ ctx }) => approveAllPendingPlaces(ctx.user.id)),
