@@ -353,8 +353,6 @@ export const appRouter = router({
         }
         return { total: messages.length, sent, failed };
       }),
-  }),
-
     pendingPlaces: adminProcedure.query(() => listPlaces("pending")),
     allPlaces: adminProcedure.query(() => listAllPlaces()),
     approveAllPendingPlaces: adminProcedure.mutation(({ ctx }) => approveAllPendingPlaces(ctx.user.id)),
