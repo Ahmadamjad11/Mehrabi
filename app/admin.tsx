@@ -102,7 +102,7 @@ function AdminContent() {
           </View>
           <Pressable
             style={[styles.loginButton, sendUpdate.isPending && { opacity: 0.6 }]}
-            disabled={sendUpdate.isPending || !updateTitle.trim() || !updateBody.trim() || !/^\\d+\\.\\d+\\.\\d+$/.test(updateVersion.trim())}
+            disabled={sendUpdate.isPending || !updateTitle.trim() || !updateBody.trim() || !/^\d+\.\d+\.\d+$/.test(updateVersion.trim())}
             onPress={() => Alert.alert("إرسال إشعار لجميع الأجهزة", `سيتم إرسال إشعار الإصدار ${updateVersion} إلى كل الأجهزة المسجلة. هل تريد المتابعة؟`, [
               { text: "إلغاء", style: "cancel" },
               { text: "إرسال", onPress: () => sendUpdate.mutate({ title: updateTitle.trim(), body: updateBody.trim(), version: updateVersion.trim(), mandatory: updateMandatory }) },
