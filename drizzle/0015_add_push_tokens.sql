@@ -1,0 +1,1 @@
+CREATE TABLE `push_tokens` (\n\t`token` varchar(255) NOT NULL,\n\t`platform` enum('android','ios') NOT NULL,\n\t`createdAt` timestamp NOT NULL DEFAULT (now()),\n\t`updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,\n\tCONSTRAINT `push_tokens_token_pk` PRIMARY KEY(`token`)\n);\n
