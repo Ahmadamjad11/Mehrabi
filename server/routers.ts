@@ -327,6 +327,7 @@ export const appRouter = router({
         const messages = rows.map(({ token }) => ({
           to: token,
           sound: "default",
+          channelId: "app-updates",
           title: input.title,
           body: input.body,
           data: { type: "app_update", version: input.version, mandatory: input.mandatory },
@@ -345,11 +346,12 @@ export const appRouter = router({
             continue;
           }
           const result = await response.json() as { data?: Array<{ status?: string }> };
-          for (const ticket of result.data ?? []) {
+          const tickets = result.data ?? [];
+          for (const ticket of tickets) {
             if (ticket.status === "ok") sent += 1;
             else failed += 1;
           }
-          if (!result.data) failed += batch.length;
+          failed += Math.max(0, batch.length - tickets.length);
         }
         return { total: messages.length, sent, failed };
       }),
