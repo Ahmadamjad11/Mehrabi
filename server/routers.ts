@@ -309,7 +309,7 @@ export const appRouter = router({
   notifications: router({
     register: publicProcedure
       .input(z.object({
-        token: z.string().min(20).max(255).regex(/^(Exponent|Expo)PushToken\\[[^\\]]+\\]$/),
+        token: z.string().min(20).max(255).regex(/^(Exponent|Expo)PushToken\[[^\]]+\]$/),
         platform: z.enum(["android", "ios"]),
       }).strict())
       .mutation(({ input }) => upsertPushToken(input.token, input.platform)),
@@ -319,7 +319,7 @@ export const appRouter = router({
       .input(z.object({
         title: z.string().trim().min(1).max(100),
         body: z.string().trim().min(1).max(500),
-        version: z.string().regex(/^\\d+\\.\\d+\\.\\d+$/),
+        version: z.string().regex(/^\d+\.\d+\.\d+$/),
         mandatory: z.boolean().default(false),
       }).strict())
       .mutation(async ({ input }) => {
