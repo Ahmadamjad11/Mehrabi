@@ -11,7 +11,8 @@ export default function PushNotificationsBootstrap() {
     let cancelled = false;
 
     async function registerForPushNotifications() {
-      if (Platform.OS !== "android" && Platform.OS !== "ios") return;
+      const platform = Platform.OS;
+      if (platform !== "android" && platform !== "ios") return;
 
       try {
         const permission = await Notifications.getPermissionsAsync();
@@ -22,7 +23,7 @@ export default function PushNotificationsBootstrap() {
           Constants.easConfig?.projectId;
         if (!projectId) return;
 
-        if (Platform.OS === "android") {
+        if (platform === "android") {
           await Notifications.setNotificationChannelAsync("app-updates", {
             name: "تحديثات محرابي",
             importance: Notifications.AndroidImportance.DEFAULT,
@@ -34,9 +35,9 @@ export default function PushNotificationsBootstrap() {
 
         await registerToken.mutateAsync({
           token: result.data,
-          platform: Platform.OS,
+          platform,
         });
-      } catch (error) {
+      } catch {
         console.warn("[PushNotifications] Registration unavailable");
       }
     }
