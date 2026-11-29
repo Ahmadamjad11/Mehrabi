@@ -15,6 +15,13 @@ export default function PushNotificationsBootstrap() {
       if (platform !== "android" && platform !== "ios") return;
 
       try {
+        if (platform === "android") {
+          await Notifications.setNotificationChannelAsync("app-updates", {
+            name: "تحديثات محرابي",
+            importance: Notifications.AndroidImportance.DEFAULT,
+          });
+        }
+
         let permission = await Notifications.getPermissionsAsync();
         if (!permission.granted) {
           permission = await Notifications.requestPermissionsAsync();
@@ -25,13 +32,6 @@ export default function PushNotificationsBootstrap() {
           Constants.expoConfig?.extra?.eas?.projectId ??
           Constants.easConfig?.projectId;
         if (!projectId) return;
-
-        if (platform === "android") {
-          await Notifications.setNotificationChannelAsync("app-updates", {
-            name: "تحديثات محرابي",
-            importance: Notifications.AndroidImportance.DEFAULT,
-          });
-        }
 
         const result = await Notifications.getExpoPushTokenAsync({ projectId });
         if (cancelled) return;
