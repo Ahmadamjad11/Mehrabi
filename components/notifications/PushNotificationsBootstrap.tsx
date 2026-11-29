@@ -15,7 +15,10 @@ export default function PushNotificationsBootstrap() {
       if (platform !== "android" && platform !== "ios") return;
 
       try {
-        const permission = await Notifications.getPermissionsAsync();
+        let permission = await Notifications.getPermissionsAsync();
+        if (!permission.granted) {
+          permission = await Notifications.requestPermissionsAsync();
+        }
         if (!permission.granted) return;
 
         const projectId =
