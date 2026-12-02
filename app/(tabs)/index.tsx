@@ -71,6 +71,7 @@ const formatDistance = (from: { lat: number; lng: number } | null, to: { lat: nu
 
 const REMINDER_SETTINGS_KEY = "maslay.prayer-reminders.v1";
 const PLACES_CACHE_KEY = "maslay.places-cache.v1";
+const BIOMETRIC_ENABLED_KEY = "mehrabi.biometric-login-enabled.v1";
 
 
 
@@ -135,7 +136,6 @@ export default function HomeScreen() {
   const [emailAuthOtp, setEmailAuthOtp] = useState("");
   const [biometricEnabled, setBiometricEnabled] = useState(false);
   const [biometricBusy, setBiometricBusy] = useState(false);
-  const BIOMETRIC_ENABLED_KEY = "mehrabi.biometric-login-enabled.v1";
   const [remindersEnabled, setRemindersEnabled] = useState(false);
   const [reminderMinutes, setReminderMinutes] = useState<15 | 30 | 45>(30);
   const [reminderScheduleError, setReminderScheduleError] = useState<string | null>(null);
@@ -323,7 +323,9 @@ export default function HomeScreen() {
     try {
       const sessionToken = await Auth.getBiometricSessionToken();
       if (!sessionToken) {
-        await disableBiometricLogin();
+        await Auth.removeBiometricSessionToken();
+        await AsyncStorage.removeItem(BIOMETRIC_ENABLED_KEY);
+        setBiometricEnabled(false);
         throw new Error(language === "ar" ? "لم نعثر على جلسة محفوظة. سجّل الدخول بالبريد الإلكتروني." : "No saved session found. Sign in with email.");
       }
       await Auth.setSessionToken(sessionToken);
