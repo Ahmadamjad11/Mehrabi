@@ -350,7 +350,7 @@ export default function HomeScreen() {
     if (Platform.OS !== "android" || biometricEnabled) return;
     Alert.alert(
       language === "ar" ? "تفعيل الدخول بالبصمة؟" : "Enable fingerprint login?",
-      language === "ar" ? "احفظ جلسة هذا الجهاز في التخزين الآمن لتتمكن من الدخول بالبصمة بعد تسجيل الخروج. لن نحفظ كلمة مرورك." : "Save this device session securely so you can sign in with your fingerprint after signing out. Your password will not be stored.",
+      language === "ar" ? "سيُحفظ رمز جلسة هذا الجهاز داخل التخزين الآمن، ولن تُلغى الجلسة من الخادم عند تسجيل الخروج حتى تتمكن من العودة بالبصمة. لن نحفظ كلمة مرورك." : "This device session token will be stored securely and remain active on the server after sign-out so you can return with your fingerprint. Your password will not be stored.",
       [
         { text: language === "ar" ? "لاحقًا" : "Not now", style: "cancel" },
         { text: language === "ar" ? "تفعيل البصمة" : "Enable fingerprint", onPress: () => { void enableBiometricLogin(); } },
@@ -915,7 +915,7 @@ export default function HomeScreen() {
     }
   };
 
-  const signOut = async () => {
+  const finishSignOut = async () => {
     try {
       // Keep the server session active only when the user explicitly enabled
       // biometric access; the retained token is protected by Android secure storage.
@@ -926,6 +926,23 @@ export default function HomeScreen() {
       await meQuery.refetch({ cancelRefetch: true });
       setActiveTab("home");
     }
+  };
+
+  const signOut = async () => {
+    if (biometricEnabled) {
+      Alert.alert(
+        language === "ar" ? "تسجيل الخروج" : "Sign out",
+        language === "ar"
+          ? "سيتم تسجيل الخروج من التطبيق مع إبقاء جلسة هذا الجهاز محفوظة داخل التخزين الآمن لتتمكن من العودة بالبصمة. لإلغاء الجلسة بالكامل، أوقف الدخول بالبصمة أولًا."
+          : "This signs you out of the app while keeping this device session in secure storage for fingerprint sign-in. To fully revoke it, disable fingerprint login first.",
+        [
+          { text: language === "ar" ? "إلغاء" : "Cancel", style: "cancel" },
+          { text: language === "ar" ? "تسجيل الخروج" : "Sign out", style: "destructive", onPress: () => { void finishSignOut(); } },
+        ],
+      );
+      return;
+    }
+    await finishSignOut();
   };
 
   const openAddPlace = () => {
