@@ -26,7 +26,7 @@ import AdPrivacyOptions from "@/components/ads/AdPrivacyOptions";
 import AnalyticsConsentSettings from "@/components/analytics/AnalyticsConsentSettings";
 import QiblaCompass from "@/components/home/QiblaCompass";
 import { trpc } from "@/lib/trpc";
-import { getApiBaseUrl, startOAuthLogin } from "@/constants/oauth";
+import { getApiBaseUrl } from "@/constants/oauth";
 import * as Auth from "@/lib/_core/auth";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useSyncedFavorites } from "@/hooks/useSyncedFavorites";
@@ -71,6 +71,7 @@ const formatDistance = (from: { lat: number; lng: number } | null, to: { lat: nu
 
 const REMINDER_SETTINGS_KEY = "maslay.prayer-reminders.v1";
 const PLACES_CACHE_KEY = "maslay.places-cache.v1";
+const BIOMETRIC_ENABLED_KEY = "mehrabi.biometric-login-enabled.v1";
 
 
 
@@ -133,6 +134,8 @@ export default function HomeScreen() {
   const [emailAuthCanResend, setEmailAuthCanResend] = useState(false);
   const [emailAuthNeedsOtp, setEmailAuthNeedsOtp] = useState(false);
   const [emailAuthOtp, setEmailAuthOtp] = useState("");
+  const [biometricEnabled, setBiometricEnabled] = useState(false);
+  const [biometricBusy, setBiometricBusy] = useState(false);
   const [remindersEnabled, setRemindersEnabled] = useState(false);
   const [reminderMinutes, setReminderMinutes] = useState<15 | 30 | 45>(30);
   const [reminderScheduleError, setReminderScheduleError] = useState<string | null>(null);
@@ -278,6 +281,82 @@ export default function HomeScreen() {
   const submitPlace = trpc.places.submit.useMutation({ onSuccess: () => { setSubmitError(null); setAddFormVisible(false); setAddStep(1); setPlaceName(""); setPlaceAddress(""); placesQuery.refetch(); }, onError: (error) => setSubmitError(language === "ar" ? `تعذر إرسال المكان: ${error.message}` : `Could not submit place: ${error.message}`) });
   const submitReview = trpc.places.review.useMutation({ onSuccess: () => { setReviewVisible(false); setReviewComment(""); } });
   const suggestNameMutation = trpc.places.suggestName.useMutation();
+
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    void AsyncStorage.getItem(BIOMETRIC_ENABLED_KEY)
+      .then((value) => setBiometricEnabled(value === "true"))
+      .catch(() => setBiometricEnabled(false));
+  }, []);
+
+  const enableBiometricLogin = async () => {
+    if (Platform.OS !== "android") return;
+    setBiometricBusy(true);
+    try {
+      const sessionToken = await Auth.getSessionToken();
+      if (!sessionToken) throw new Error(language === "ar" ? "سجّل الدخول أولًا ثم حاول تفعيل البصمة." : "Sign in first, then enable fingerprint login.");
+      await Auth.setBiometricSessionToken(sessionToken);
+      await AsyncStorage.setItem(BIOMETRIC_ENABLED_KEY, "true");
+      setBiometricEnabled(true);
+      Alert.alert(language === "ar" ? "تم تفعيل الدخول بالبصمة" : "Fingerprint login enabled", language === "ar" ? "يمكنك الآن تسجيل الخروج والدخول لاحقًا باستخدام بصمة هاتفك." : "You can now sign out and return using your phone's fingerprint.");
+    } catch (error) {
+      Alert.alert(language === "ar" ? "تعذر تفعيل البصمة" : "Could not enable fingerprint login", error instanceof Error ? error.message : (language === "ar" ? "تأكد من إعداد بصمة الهاتف وحاول مرة أخرى." : "Check your phone's fingerprint settings and try again."));
+    } finally {
+      setBiometricBusy(false);
+    }
+  };
+
+  const disableBiometricLogin = async () => {
+    try {
+      await Auth.removeBiometricSessionToken();
+      await AsyncStorage.removeItem(BIOMETRIC_ENABLED_KEY);
+      setBiometricEnabled(false);
+      Alert.alert(language === "ar" ? "تم إيقاف الدخول بالبصمة" : "Fingerprint login disabled");
+    } catch {
+      Alert.alert(language === "ar" ? "تعذر إيقاف البصمة" : "Could not disable fingerprint login");
+    }
+  };
+
+  const loginWithBiometric = async () => {
+    if (Platform.OS !== "android" || biometricBusy) return;
+    setBiometricBusy(true);
+    try {
+      const sessionToken = await Auth.getBiometricSessionToken();
+      if (!sessionToken) {
+        await Auth.removeBiometricSessionToken();
+        await AsyncStorage.removeItem(BIOMETRIC_ENABLED_KEY);
+        setBiometricEnabled(false);
+        throw new Error(language === "ar" ? "لم نعثر على جلسة محفوظة. سجّل الدخول بالبريد الإلكتروني." : "No saved session found. Sign in with email.");
+      }
+      await Auth.setSessionToken(sessionToken);
+      const result = await meQuery.refetch({ cancelRefetch: true });
+      if (!result.data) {
+        await Auth.removeSessionToken();
+        await Auth.removeBiometricSessionToken();
+        await AsyncStorage.removeItem(BIOMETRIC_ENABLED_KEY);
+        setBiometricEnabled(false);
+        throw new Error(language === "ar" ? "انتهت الجلسة المحفوظة. سجّل الدخول بالبريد الإلكتروني وفعّل البصمة مجددًا." : "The saved session expired. Sign in with email and enable fingerprint login again.");
+      }
+      setActiveTab("home");
+    } catch (error) {
+      await Auth.removeSessionToken();
+      Alert.alert(language === "ar" ? "تعذر الدخول بالبصمة" : "Fingerprint sign-in failed", error instanceof Error ? error.message : (language === "ar" ? "حاول مرة أخرى أو استخدم البريد الإلكتروني." : "Try again or use email sign-in."));
+    } finally {
+      setBiometricBusy(false);
+    }
+  };
+
+  const offerBiometricSetup = () => {
+    if (Platform.OS !== "android" || biometricEnabled) return;
+    Alert.alert(
+      language === "ar" ? "تفعيل الدخول بالبصمة؟" : "Enable fingerprint login?",
+      language === "ar" ? "سيُحفظ رمز جلسة هذا الجهاز داخل التخزين الآمن، ولن تُلغى الجلسة من الخادم عند تسجيل الخروج حتى تتمكن من العودة بالبصمة. لن نحفظ كلمة مرورك." : "This device session token will be stored securely and remain active on the server after sign-out so you can return with your fingerprint. Your password will not be stored.",
+      [
+        { text: language === "ar" ? "لاحقًا" : "Not now", style: "cancel" },
+        { text: language === "ar" ? "تفعيل البصمة" : "Enable fingerprint", onPress: () => { void enableBiometricLogin(); } },
+      ],
+    );
+  };
 
   useEffect(() => {
     if (!nameSuggestionAuthPendingRef.current || !meQuery.data) return;
@@ -677,14 +756,6 @@ export default function HomeScreen() {
     if (!userLocation) await requestLocation();
   };
 
-  const beginLogin = async () => {
-    try {
-      await startOAuthLogin();
-    } catch (error) {
-      Alert.alert(language === "ar" ? "تعذر تسجيل الدخول" : "Sign-in failed", error instanceof Error ? error.message : (language === "ar" ? "تحقق من اتصال الإنترنت وحاول مرة أخرى." : "Check your connection and try again."));
-    }
-  };
-
   const openEmailAuth = (mode: "login" | "register" | "forgot") => {
     setEmailAuthMode(mode);
     setEmailAuthError(null);
@@ -797,6 +868,7 @@ export default function HomeScreen() {
         setEmailAuthOtp("");
         setEmailAuthCanResend(false);
         setEmailAuthVisible(false);
+        offerBiometricSetup();
       } else if (emailAuthMode === "register") {
         if (!payload.verificationRequired) {
           throw new Error(language === "ar" ? "لم يصل تأكيد طلب التسجيل. حاول مرة أخرى." : "Registration verification was not confirmed. Please try again.");
@@ -811,6 +883,7 @@ export default function HomeScreen() {
         if (payload.app_session_id) await Auth.setSessionToken(payload.app_session_id);
         await meQuery.refetch();
         setEmailAuthVisible(false);
+        offerBiometricSetup();
       } else {
         setEmailAuthMessage(payload.message || ui.resetSent);
       }
@@ -842,15 +915,34 @@ export default function HomeScreen() {
     }
   };
 
-  const signOut = async () => {
+  const finishSignOut = async () => {
     try {
-      await logoutMutation.mutateAsync();
+      // Keep the server session active only when the user explicitly enabled
+      // biometric access; the retained token is protected by Android secure storage.
+      if (!biometricEnabled) await logoutMutation.mutateAsync();
     } finally {
       await Auth.removeSessionToken();
       await Auth.clearUserInfo();
       await meQuery.refetch({ cancelRefetch: true });
       setActiveTab("home");
     }
+  };
+
+  const signOut = async () => {
+    if (biometricEnabled) {
+      Alert.alert(
+        language === "ar" ? "تسجيل الخروج" : "Sign out",
+        language === "ar"
+          ? "سيتم تسجيل الخروج من التطبيق مع إبقاء جلسة هذا الجهاز محفوظة داخل التخزين الآمن لتتمكن من العودة بالبصمة. لإلغاء الجلسة بالكامل، أوقف الدخول بالبصمة أولًا."
+          : "This signs you out of the app while keeping this device session in secure storage for fingerprint sign-in. To fully revoke it, disable fingerprint login first.",
+        [
+          { text: language === "ar" ? "إلغاء" : "Cancel", style: "cancel" },
+          { text: language === "ar" ? "تسجيل الخروج" : "Sign out", style: "destructive", onPress: () => { void finishSignOut(); } },
+        ],
+      );
+      return;
+    }
+    await finishSignOut();
   };
 
   const openAddPlace = () => {
@@ -1047,8 +1139,8 @@ export default function HomeScreen() {
             </>}
             {activeTab === "account" && <>
               <View style={styles.accountHero}><View style={styles.accountHeroIcon}><Ionicons name={meQuery.data ? "person" : "person-outline"} size={27} color={COLORS.gold} /></View><Text style={styles.modalTitle}>{meQuery.data ? (language === "ar" ? `أهلًا ${meQuery.data.name || "بك"}` : `Welcome ${meQuery.data.name || ""}`) : ui.accountTitle}</Text><Text style={styles.modalHint}>{meQuery.data ? (language === "ar" ? "حسابك جاهز لإضافة الأماكن وكتابة التقييمات." : "Your account is ready for adding places and reviews.") : (language === "ar" ? "الحساب اختياري. تحتاجه فقط لإضافة مكان أو كتابة تقييم." : ui.accountHint)}</Text></View>
-              {!meQuery.data && <View style={styles.accountAuthCard}><View style={styles.accountBenefit}><Ionicons name="shield-checkmark-outline" size={19} color={COLORS.green} /><Text style={styles.accountBenefitText}>{language === "ar" ? "بياناتك محفوظة بأمان" : "Your data stays secure"}</Text></View><Pressable style={styles.primaryModalButton} onPress={() => openEmailAuth("login")}><Text style={styles.primaryModalText}>{ui.emailLogin}</Text></Pressable><Pressable style={styles.secondaryModalButton} onPress={() => openEmailAuth("register")}><Text style={styles.secondaryModalText}>{ui.emailRegister}</Text></Pressable><Pressable style={styles.authLink} onPress={beginLogin}><Text style={styles.authLinkText}>{language === "ar" ? "تسجيل الدخول بطريقة أخرى" : "Use another sign-in method"}</Text></Pressable></View>}
-              {meQuery.data && <View style={styles.accountSignedIn}><View style={styles.accountUserRow}><View style={styles.accountAvatar}><Text style={styles.accountAvatarText}>{(meQuery.data.name || "م").slice(0, 1)}</Text></View><View style={styles.accountUserCopy}><Text style={styles.accountUserName}>{meQuery.data.name || "مستخدم محرابي"}</Text><Text style={styles.accountUserHint}>{language === "ar" ? "عضو في مجتمع محرابي" : "Mehrabi community member"}</Text></View><Ionicons name="checkmark-circle" size={20} color={COLORS.green} /></View></View>}
+              {!meQuery.data && <View style={styles.accountAuthCard}><View style={styles.accountBenefit}><Ionicons name="shield-checkmark-outline" size={19} color={COLORS.green} /><Text style={styles.accountBenefitText}>{language === "ar" ? "بياناتك محفوظة بأمان" : "Your data stays secure"}</Text></View>{biometricEnabled && <Pressable style={styles.primaryModalButton} onPress={() => void loginWithBiometric()} disabled={biometricBusy}><Ionicons name="finger-print" size={20} color={COLORS.white} /><Text style={styles.primaryModalText}>{biometricBusy ? (language === "ar" ? "جارٍ التحقق..." : "Verifying...") : (language === "ar" ? "الدخول بالبصمة" : "Sign in with fingerprint")}</Text></Pressable>}<Pressable style={styles.secondaryModalButton} onPress={() => openEmailAuth("login")}><Text style={styles.secondaryModalText}>{ui.emailLogin}</Text></Pressable><Pressable style={styles.secondaryModalButton} onPress={() => openEmailAuth("register")}><Text style={styles.secondaryModalText}>{ui.emailRegister}</Text></Pressable></View>}
+              {meQuery.data && <View style={styles.accountSignedIn}><View style={styles.accountUserRow}><View style={styles.accountAvatar}><Text style={styles.accountAvatarText}>{(meQuery.data.name || "م").slice(0, 1)}</Text></View><View style={styles.accountUserCopy}><Text style={styles.accountUserName}>{meQuery.data.name || "مستخدم محرابي"}</Text><Text style={styles.accountUserHint}>{language === "ar" ? "عضو في مجتمع محرابي" : "Mehrabi community member"}</Text></View><Ionicons name="checkmark-circle" size={20} color={COLORS.green} /></View>{Platform.OS === "android" && <Pressable style={styles.authLink} onPress={() => biometricEnabled ? Alert.alert(language === "ar" ? "إيقاف الدخول بالبصمة؟" : "Disable fingerprint login?", language === "ar" ? "ستحتاج إلى تسجيل الدخول بالبريد الإلكتروني في المرة القادمة." : "You will need to use email sign-in next time.", [{ text: language === "ar" ? "إلغاء" : "Cancel", style: "cancel" }, { text: language === "ar" ? "إيقاف" : "Disable", style: "destructive", onPress: () => { void disableBiometricLogin(); } }]) : void enableBiometricLogin()}><Text style={styles.authLinkText}>{biometricEnabled ? (language === "ar" ? "إيقاف الدخول بالبصمة" : "Disable fingerprint login") : (language === "ar" ? "تفعيل الدخول بالبصمة" : "Enable fingerprint login")}</Text></Pressable>}</View>}
               <View style={styles.reminderBox}>
                 <View style={styles.reminderHeader}><View><Text style={styles.reminderTitle}>{language === "ar" ? "تذكير الصلاة" : "Prayer reminder"}</Text><Text style={styles.reminderHint}>{language === "ar" ? "تنبيه محلي قبل الصلاة، ويمكنك اختيار نعم أو تأجيله" : "A local reminder before prayer; choose done or snooze"}</Text></View><Pressable accessibilityRole="switch" accessibilityState={{ checked: remindersEnabled }} onPress={() => void updatePrayerReminders(!remindersEnabled)} style={[styles.reminderSwitch, remindersEnabled && styles.reminderSwitchOn]}><View style={[styles.reminderKnob, remindersEnabled && styles.reminderKnobOn]} /></Pressable></View>
                 {remindersEnabled && <View style={styles.reminderMinutes}><Text style={styles.reminderMinutesLabel}>{language === "ar" ? "التنبيه قبل الصلاة بـ" : "Remind me"}</Text>{([15, 30, 45] as const).map((minutes) => <Pressable key={minutes} onPress={() => { setReminderMinutes(minutes); void updatePrayerReminders(true, minutes); }} style={[styles.minuteChip, reminderMinutes === minutes && styles.minuteChipActive]}><Text style={[styles.minuteChipText, reminderMinutes === minutes && styles.minuteChipTextActive]}>{minutes} {language === "ar" ? "دقيقة" : "min"}</Text></Pressable>)}</View>}

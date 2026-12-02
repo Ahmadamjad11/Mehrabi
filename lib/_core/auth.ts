@@ -48,6 +48,29 @@ export async function setSessionToken(token: string): Promise<void> {
   }
 }
 
+const BIOMETRIC_SESSION_TOKEN_KEY = "mehrabi_biometric_session_token";
+
+export async function setBiometricSessionToken(token: string): Promise<void> {
+  if (Platform.OS !== "android") throw new Error("Fingerprint login is available on Android only");
+  await SecureStore.setItemAsync(BIOMETRIC_SESSION_TOKEN_KEY, token, {
+    requireAuthentication: true,
+    authenticationPrompt: "استخدم بصمتك لتفعيل الدخول إلى محرابي",
+  });
+}
+
+export async function getBiometricSessionToken(): Promise<string | null> {
+  if (Platform.OS !== "android") return null;
+  return SecureStore.getItemAsync(BIOMETRIC_SESSION_TOKEN_KEY, {
+    requireAuthentication: true,
+    authenticationPrompt: "استخدم بصمتك للدخول إلى محرابي",
+  });
+}
+
+export async function removeBiometricSessionToken(): Promise<void> {
+  if (Platform.OS === "web") return;
+  await SecureStore.deleteItemAsync(BIOMETRIC_SESSION_TOKEN_KEY);
+}
+
 export async function removeSessionToken(): Promise<void> {
   try {
     // Web platform uses cookie-based auth, logout is handled by server clearing cookie

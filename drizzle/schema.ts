@@ -30,6 +30,13 @@ export const users = mysqlTable("users", {
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
 });
 
+export const pushTokens = mysqlTable("push_tokens", {
+  token: varchar("token", { length: 255 }).primaryKey(),
+  platform: mysqlEnum("platform", ["android", "ios"]).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
 export const authTokens = mysqlTable(
   "auth_tokens",
   {
