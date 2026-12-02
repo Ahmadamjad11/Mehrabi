@@ -4,6 +4,7 @@ import * as Notifications from "expo-notifications";
 import * as IntentLauncher from "expo-intent-launcher";
 import Constants from "expo-constants";
 import { useRouter } from "expo-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
@@ -23,7 +24,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import OsmMapFrame from "@/components/OsmMapFrame";
 import AdPrivacyOptions from "@/components/ads/AdPrivacyOptions";
-import AnalyticsConsentSettings from "@/components/analytics/AnalyticsConsentSettings";
+
 import QiblaCompass from "@/components/home/QiblaCompass";
 import { trpc } from "@/lib/trpc";
 import { getApiBaseUrl } from "@/constants/oauth";
@@ -275,6 +276,7 @@ export default function HomeScreen() {
     [publicMapPlaces, officialMosqueMapPoints, language, officialMosquesMapQuery.isSuccess, placeTypeFilter, query, mapFocusLocation, osmFeaturesWithNameOverrides],
   );
   const meQuery = trpc.auth.me.useQuery();
+  const queryClient = useQueryClient();
   const { favorites, toggleFavorite, syncing: favoritesSyncing } = useSyncedFavorites(meQuery.data?.id);
   const logoutMutation = trpc.auth.logout.useMutation();
   const nearestPlaces = trpc.places.nearest.useMutation();
@@ -917,14 +919,18 @@ export default function HomeScreen() {
 
   const finishSignOut = async () => {
     try {
-      // Keep the server session active only when the user explicitly enabled
-      // biometric access; the retained token is protected by Android secure storage.
+      // Keep the server session only for the explicitly enabled biometric flow.
       if (!biometricEnabled) await logoutMutation.mutateAsync();
+    } catch (error) {
+      // A network failure must not leave the user signed in on this device.
+      console.warn("Server sign-out failed; clearing the local session.", error);
     } finally {
       await Auth.removeSessionToken();
       await Auth.clearUserInfo();
-      await meQuery.refetch({ cancelRefetch: true });
+      queryClient.setQueryData(trpc.auth.me.queryKey(), null);
       setActiveTab("home");
+      // Refresh in the background; a failed request must not block sign-out UI.
+      void meQuery.refetch({ cancelRefetch: true }).catch(() => undefined);
     }
   };
 
@@ -1148,7 +1154,7 @@ export default function HomeScreen() {
                 {remindersEnabled && Platform.OS === "android" && Number(Platform.Version) >= 31 && <View style={styles.exactAlarmHelp}><Text style={styles.reminderHint}>{language === "ar" ? "قد يؤخر Android التذكير إذا لم تسمح لمحرابي بالتنبيهات الدقيقة. فعّل الإذن من إعدادات النظام." : "Android may delay reminders unless Mehrabi is allowed to schedule exact alarms. Enable it in system settings."}</Text><Pressable onPress={() => void openExactAlarmSettings()} accessibilityRole="button"><Text style={styles.authLinkText}>{language === "ar" ? "ضبط التنبيهات الدقيقة" : "Set exact alarms"}</Text></Pressable></View>}
               </View>
               <AdPrivacyOptions language={language} />
-              <AnalyticsConsentSettings language={language} />
+              
               <View style={styles.legalLinks}><Pressable onPress={() => { setActiveTab("home"); router.push({ pathname: "/privacy" } as never); }}><Text style={styles.legalLinkText}>{language === "ar" ? "سياسة الخصوصية" : "Privacy policy"}</Text></Pressable><Text style={styles.legalSeparator}>•</Text><Pressable onPress={() => { setActiveTab("home"); router.push({ pathname: "/terms" } as never); }}><Text style={styles.legalLinkText}>{language === "ar" ? "شروط الاستخدام" : "Terms of use"}</Text></Pressable></View>
               {meQuery.data && <Pressable style={styles.secondaryModalButton} onPress={signOut}><Text style={styles.secondaryModalText}>{ui.logout}</Text></Pressable>}
             </>}
