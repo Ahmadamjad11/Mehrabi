@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import * as React from "react";
-import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { trpc } from "@/lib/trpc";
 import { getApiBaseUrl } from "@/constants/oauth";
@@ -18,6 +18,10 @@ function AdminContent() {
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [loginBusy, setLoginBusy] = React.useState(false);
+  const [updateTitle, setUpdateTitle] = React.useState("تحديث جديد لمحرابي");
+  const [updateBody, setUpdateBody] = React.useState("يتوفر إصدار جديد من محرابي. حدّث التطبيق للاستفادة من التحسينات.");
+  const [updateVersion, setUpdateVersion] = React.useState("1.0.16");
+  const [updateMandatory, setUpdateMandatory] = React.useState(false);
   const [loginError, setLoginError] = React.useState<string | null>(null);
   const me = trpc.auth.me.useQuery();
   const isAdmin = me.data?.role === "admin";
@@ -31,6 +35,10 @@ function AdminContent() {
   const restorePlace = trpc.admin.restorePlace.useMutation({ onSuccess: refreshPlaces });
   const approveAll = trpc.admin.approveAllPendingPlaces.useMutation({ onSuccess: refreshPlaces });
   const setReviewStatus = trpc.admin.setReviewStatus.useMutation({ onSuccess: () => reviews.refetch() });
+  const sendUpdate = trpc.admin.sendUpdate.useMutation({
+    onSuccess: (result) => Alert.alert("تم إرسال الإشعار", `وصل إلى ${result.sent} جهاز، وتعذر إرساله إلى ${result.failed} جهاز من أصل ${result.total}.`),
+    onError: (error) => Alert.alert("تعذر إرسال الإشعار", error.message),
+  });
 
   const login = async () => {
     setLoginBusy(true);
@@ -82,6 +90,27 @@ function AdminContent() {
           <TextInput value={password} onChangeText={setPassword} placeholder="كلمة المرور" placeholderTextColor="#8A98A5" secureTextEntry style={styles.loginInput} />
           {loginError && <Text style={styles.error}>{loginError}</Text>}
           <Pressable style={styles.loginButton} disabled={loginBusy || !email.trim() || !password} onPress={() => void login()}><Text style={styles.loginButtonText}>{loginBusy ? "جارٍ الدخول..." : "تسجيل دخول المدير"}</Text></Pressable>
+        </View>}
+        {isAdmin && <View style={styles.card}>
+          <Text style={styles.sectionTitle}>إشعار إصدار جديد</Text>
+          <TextInput value={updateTitle} onChangeText={setUpdateTitle} placeholder="عنوان الإشعار" style={styles.loginInput} />
+          <TextInput value={updateBody} onChangeText={setUpdateBody} placeholder="نص الإشعار" multiline style={[styles.loginInput, { minHeight: 76, paddingVertical: 12 }]} />
+          <TextInput value={updateVersion} onChangeText={setUpdateVersion} placeholder="رقم الإصدار مثل 1.0.16" autoCapitalize="none" style={[styles.loginInput, { textAlign: "left", writingDirection: "ltr" }]} />
+          <View style={{ flexDirection: "row-reverse", alignItems: "center", justifyContent: "space-between" }}>
+            <Text style={styles.meta}>اعتبار التحديث إجبارياً</Text>
+            <Switch value={updateMandatory} onValueChange={setUpdateMandatory} />
+          </View>
+          <Pressable
+            style={[styles.loginButton, sendUpdate.isPending && { opacity: 0.6 }]}
+            disabled={sendUpdate.isPending || !updateTitle.trim() || !updateBody.trim() || !/^\d+\.\d+\.\d+$/.test(updateVersion.trim())}
+            onPress={() => Alert.alert("إرسال إشعار لجميع الأجهزة", `سيتم إرسال إشعار الإصدار ${updateVersion} إلى كل الأجهزة المسجلة. هل تريد المتابعة؟`, [
+              { text: "إلغاء", style: "cancel" },
+              { text: "إرسال", onPress: () => sendUpdate.mutate({ title: updateTitle.trim(), body: updateBody.trim(), version: updateVersion.trim(), mandatory: updateMandatory }) },
+            ])}
+          >
+            <Text style={styles.loginButtonText}>{sendUpdate.isPending ? "جارٍ الإرسال..." : "إرسال إشعار التحديث"}</Text>
+          </Pressable>
+          <Text style={styles.meta}>يصل الإشعار للأجهزة التي سمحت بالإشعارات وفتحت نسخة محرابي التي تحتوي على نظام التسجيل.</Text>
         </View>}
         {isAdmin && <View style={styles.loggedInRow}><Text style={styles.loggedInText}>تم الدخول كمدير: {me.data?.email}</Text><Pressable style={styles.logoutButton} onPress={() => void logout()}><Text style={styles.logoutText}>تسجيل الخروج</Text></Pressable></View>}
         {!isAdmin ? null : <>

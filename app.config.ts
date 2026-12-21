@@ -124,6 +124,7 @@ const config: ExpoConfig & { logoUrl: string } = {
   },
 
   plugins: [
+    ["expo-secure-store", { configureAndroidBackup: true }],
     "@react-native-firebase/app",
     "expo-asset",
     "expo-router",

@@ -35,7 +35,8 @@ export async function initializeAnalyticsConsent() {
 
   try {
     const savedChoice = await AsyncStorage.getItem(ANALYTICS_CONSENT_KEY);
-    await applyAnalyticsConsent(savedChoice === "granted");
+    // Analytics is enabled by default; retain an explicit prior opt-out.
+    await applyAnalyticsConsent(savedChoice !== "denied");
   } catch {
     // Keep collection disabled if consent cannot be read or applied.
     try {

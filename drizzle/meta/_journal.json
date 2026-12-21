@@ -106,6 +106,13 @@
       "when": 1793990248800,
       "tag": "0014_add_favorite_place_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "5",
+      "when": 1795895100000,
+      "tag": "0015_add_push_tokens",
+      "breakpoints": true
     }
   ]
 }

@@ -13,6 +13,7 @@ import {
   osmPlaceOverrides,
   placeNameSuggestions,
   places,
+  pushTokens,
   reviews,
   sessionRevocations,
   users,
@@ -1153,4 +1154,20 @@ export async function decideAdminPlaceNameSuggestion(input: {
     if (Number(update[0]?.affectedRows ?? 0) !== 1) throw new Error("Name suggestion decision lost its pending state");
     return "saved" as const;
   });
+}
+
+
+export async function upsertPushToken(token: string, platform: "android" | "ios") {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  await db.insert(pushTokens).values({ token, platform }).onDuplicateKeyUpdate({
+    set: { platform, updatedAt: new Date() },
+  });
+  return { success: true as const };
+}
+
+export async function listPushTokens() {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db.select({ token: pushTokens.token }).from(pushTokens);
 }
