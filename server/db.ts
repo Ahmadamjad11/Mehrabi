@@ -577,6 +577,18 @@ export async function listOsmPlaceOverrides() {
   return db.select().from(osmPlaceOverrides);
 }
 
+export async function listOsmPlacePublicOverrides() {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select({
+    osmKey: osmPlaceOverrides.osmKey,
+    displayName: osmPlaceOverrides.displayName,
+    hoursMode: osmPlaceOverrides.hoursMode,
+    weeklyHours: osmPlaceOverrides.weeklyHours,
+    isTemporarilyClosed: osmPlaceOverrides.isTemporarilyClosed,
+  }).from(osmPlaceOverrides);
+}
+
 export async function upsertOsmPlaceOverride(input: {
   osmKey: string;
   displayName: string | null;

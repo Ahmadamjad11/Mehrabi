@@ -11,4 +11,6 @@ RUN pnpm build
 
 ENV NODE_ENV=production
 EXPOSE 3000
+RUN chown -R node:node /app
+USER node
 CMD ["pnpm", "start"]

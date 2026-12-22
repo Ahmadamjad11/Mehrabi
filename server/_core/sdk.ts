@@ -137,6 +137,9 @@ class SDKServer {
 
   private getSessionSecret() {
     const secret = ENV.cookieSecret;
+    if (!secret || secret.trim().length === 0) {
+      throw new Error("Session signing secret (MANUS_JWT_SECRET / JWT_SECRET) is not configured");
+    }
     return new TextEncoder().encode(secret);
   }
 
@@ -301,10 +304,13 @@ class SDKServer {
       throw ForbiddenError("Session has been invalidated");
     }
 
-    await db.upsertUser({
-      openId: user.openId,
-      lastSignedIn: signedInAt,
-    });
+    const lastSignedInMs = user.lastSignedIn instanceof Date ? user.lastSignedIn.getTime() : 0;
+    if (signedInAt.getTime() - lastSignedInMs >= 60 * 60 * 1000) {
+      await db.upsertUser({
+        openId: user.openId,
+        lastSignedIn: signedInAt,
+      });
+    }
 
     return user;
   }

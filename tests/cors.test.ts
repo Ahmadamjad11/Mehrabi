@@ -192,6 +192,20 @@ describe("Mobile API origin and cookie isolation", () => {
     expect(sameOrigin.headers.get("access-control-allow-credentials")).toBe("true");
   });
 
+  it("ignores spoofed X-Forwarded-Host and X-Forwarded-Proto when trust proxy is disabled", async () => {
+    const base = await testServer(false, new Set());
+    const spoofed = await fetch(`${base}/write`, {
+      method: "POST",
+      headers: {
+        Origin: "https://evil.example.test",
+        "X-Forwarded-Proto": "https",
+        "X-Forwarded-Host": "evil.example.test",
+      },
+    });
+    expect(spoofed.status).toBe(403);
+    expect(spoofed.headers.get("access-control-allow-origin")).toBeNull();
+  });
+
   it("keeps session cookies host-only across different sandbox API hosts", () => {
     for (const hostname of [
       "3000-sandbox-a.preview.example.test",

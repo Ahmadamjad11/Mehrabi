@@ -3,9 +3,15 @@ import { ENV } from "./env";
 
 export function registerStorageProxy(app: Express) {
   app.get("/manus-storage/*", async (req, res) => {
-    const key = (req.params as Record<string, string>)[0];
-    if (!key) {
-      res.status(400).send("Missing storage key");
+    const key = (req.params as Record<string, string>)[0]?.trim();
+    if (
+      !key ||
+      key.startsWith("/") ||
+      key.includes("\\") ||
+      /[\x00-\x1f\x7f]/.test(key) ||
+      key.split("/").some((segment) => segment === "..")
+    ) {
+      res.status(400).send("Invalid storage key");
       return;
     }
 

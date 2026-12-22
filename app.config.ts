@@ -146,7 +146,7 @@ const config: ExpoConfig & { logoUrl: string } = {
       "expo-audio",
       {
         microphonePermission:
-          "Allow $(PRODUCT_NAME) to access your microphone.",
+          "نسمح للتطبيق باستخدام الميكروفون عند الحاجة للميزات الصوتية.",
       },
     ],
     [

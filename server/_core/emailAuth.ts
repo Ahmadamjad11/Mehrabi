@@ -160,8 +160,40 @@ function getQueryToken(req: Request) {
   return typeof req.query.token === "string" ? req.query.token : "";
 }
 
+function createAuthRateLimiter(maxRequests: number, windowMs: number) {
+  const buckets = new Map<string, { count: number; resetAt: number }>();
+  return (req: Request, res: Response, next: () => void) => {
+    const now = Date.now();
+    // Periodically prune expired buckets to keep memory bounded.
+    if (buckets.size > 5000) {
+      for (const [key, entry] of buckets) {
+        if (entry.resetAt <= now) buckets.delete(key);
+      }
+    }
+    const clientIp = req.ip || req.socket.remoteAddress || "unknown";
+    const key = `${req.path}:${clientIp}`;
+    const existing = buckets.get(key);
+    if (!existing || existing.resetAt <= now) {
+      buckets.set(key, { count: 1, resetAt: now + windowMs });
+      next();
+      return;
+    }
+    if (existing.count >= maxRequests) {
+      res.status(429).json({ error: "محاولات كثيرة جدًا. انتظر قليلًا ثم حاول مرة أخرى.", code: "RATE_LIMITED" });
+      return;
+    }
+    existing.count += 1;
+    next();
+  };
+}
+
 export function registerEmailAuthRoutes(app: Express) {
-  app.post("/api/auth/email/register", async (req, res) => {
+  const loginLimiter = createAuthRateLimiter(15, 15 * 60 * 1000);
+  const registerLimiter = createAuthRateLimiter(10, 60 * 60 * 1000);
+  const tokenRequestLimiter = createAuthRateLimiter(10, 15 * 60 * 1000);
+  const otpVerifyLimiter = createAuthRateLimiter(20, 15 * 60 * 1000);
+
+  app.post("/api/auth/email/register", registerLimiter, async (req, res) => {
     console.log("[EmailAuth] Registration request received");
     const parsed = registerSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -178,7 +210,7 @@ export function registerEmailAuthRoutes(app: Express) {
       const existing = await getUserByEmail(email);
       const existingPhone = await getUserByPhone(phone);
       if (existing || existingPhone) {
-        res.status(409).json({ error: existingPhone ? "رقم الهاتف مستخدم في حساب آخر" : "البريد الإلكتروني مستخدم في حساب آخر" });
+        res.status(409).json({ error: "تعذر إنشاء الحساب بهذه البيانات؛ إذا كان لديك حساب يمكنك تسجيل الدخول." });
         return;
       }
       const userId = await createEmailUser({
@@ -201,7 +233,7 @@ export function registerEmailAuthRoutes(app: Express) {
     }
   });
 
-  app.post("/api/auth/email/login", async (req, res) => {
+  app.post("/api/auth/email/login", loginLimiter, async (req, res) => {
     console.log("[EmailAuth] Login request received");
     const parsed = loginSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -225,7 +257,7 @@ export function registerEmailAuthRoutes(app: Express) {
     await establishSession(req, res, currentUser);
   });
 
-  app.post("/api/auth/email/forgot-password", async (req, res) => {
+  app.post("/api/auth/email/forgot-password", tokenRequestLimiter, async (req, res) => {
     const parsed = forgotSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: "أدخل بريدًا إلكترونيًا صالحًا" });
@@ -244,7 +276,7 @@ export function registerEmailAuthRoutes(app: Express) {
     res.json({ success: true, message: "إذا كان البريد مسجلًا لدينا فستصلك رسالة الاستعادة قريبًا." });
   });
 
-  app.post("/api/auth/email/resend-verification", async (req, res) => {
+  app.post("/api/auth/email/resend-verification", tokenRequestLimiter, async (req, res) => {
     console.log("[EmailAuth] Verification resend request received");
     const parsed = forgotSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -264,7 +296,7 @@ export function registerEmailAuthRoutes(app: Express) {
     res.json({ success: true, message: "إذا كان الحساب غير مؤكد فستصلك رسالة تأكيد جديدة قريبًا." });
   });
 
-  app.post("/api/auth/email/verify-otp", async (req, res) => {
+  app.post("/api/auth/email/verify-otp", otpVerifyLimiter, async (req, res) => {
     const parsed = verifyOtpSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: "أدخل رمز التحقق المكوّن من 6 أرقام" });
@@ -293,7 +325,7 @@ export function registerEmailAuthRoutes(app: Express) {
     await establishSession(req, res, currentUser);
   });
 
-  app.post("/api/auth/email/reset-password", async (req, res) => {
+  app.post("/api/auth/email/reset-password", otpVerifyLimiter, async (req, res) => {
     const parsed = resetSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: "كلمة المرور أو الرابط غير صالح" });

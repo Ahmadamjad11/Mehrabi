@@ -20,7 +20,7 @@ import {
   listOfficialMosquePublicOverrides,
   listOfficialMosques,
   listOfficialMosqueMapPoints,
-  listOsmPlaceOverrides,
+  listOsmPlacePublicOverrides,
   listPlaces,
   listPublicMapPoints,
   listPublicPlaces,
@@ -38,7 +38,9 @@ import { getOpeningHoursStatus } from "../shared/openingHours";
 import { normalizeFavoritePlaceKey } from "../shared/favoritePlaceKeys";
 import { effectivePlaceName, isUnchangedPlaceName } from "../shared/placeNameSuggestions";
 
-const osmNameSuggestionFeatures = osmMosqueMapData.features;
+const osmNameSuggestionFeaturesByKey = new Map(
+  osmMosqueMapData.features.map((item) => [`${item.osmType}/${item.osmId}`, item]),
+);
 
 const placeInput = z.object({
   name: z.string().min(2).max(255),
@@ -51,7 +53,10 @@ const placeInput = z.object({
   hasAblution: z.boolean().default(false),
   hasWomenPrayer: z.boolean().default(false),
   hasParking: z.boolean().default(false),
-  photos: z.string().optional(),
+  photos: z.string().trim().max(2000).refine(
+    (value) => value === "" || /^https?:\/\//i.test(value) || value.startsWith("["),
+    "Invalid photos format",
+  ).optional(),
 });
 
 const placeListInput = z.object({
@@ -248,7 +253,7 @@ export const appRouter = router({
         if (input.source === "community" || input.source === "official") {
           target = await getDatabaseNameSuggestionTarget(input.source, input.placeId);
         } else {
-          const feature = osmNameSuggestionFeatures.find((item) => `${item.osmType}/${item.osmId}` === input.osmKey);
+          const feature = osmNameSuggestionFeaturesByKey.get(input.osmKey);
           if (!feature || (feature.kind !== "mosque" && feature.kind !== "musalla")) {
             throw new TRPCError({ code: "NOT_FOUND", message: "المكان غير موجود في مصدر الخريطة الحالي." });
           }
@@ -302,7 +307,7 @@ export const appRouter = router({
     displayOverrides: publicProcedure.query(() => listOfficialMosquePublicOverrides()),
   }),
   osmOverrides: router({
-    list: publicProcedure.query(() => listOsmPlaceOverrides()),
+    list: publicProcedure.query(() => listOsmPlacePublicOverrides()),
   }),
   admin: router({
     pendingPlaces: adminProcedure.query(() => listPlaces("pending")),

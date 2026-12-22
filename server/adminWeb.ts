@@ -36,6 +36,7 @@ import { sdk, type AuthenticatedUser } from "./_core/sdk";
 type OsmSourceFeature = (typeof osmMosqueMapData.features)[number];
 
 const osmFeatures = osmMosqueMapData.features as OsmSourceFeature[];
+const osmFeaturesByKey = new Map(osmFeatures.map((feature) => [`${feature.osmType}/${feature.osmId}`, feature]));
 const adminCatalogQuerySchema = z.object({
   source: z.enum(["official", "osm", "community", "moderation", "reviews", "name-suggestions"]),
   search: z.string().trim().max(100).optional(),
@@ -71,6 +72,13 @@ const catalogEntryInputSchema = z.discriminatedUnion("source", [
 ]);
 
 const requireAdmin: RequestHandler = (req, res, next) => {
+  if (req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS") {
+    const fetchSite = req.headers["sec-fetch-site"];
+    if (fetchSite === "cross-site") {
+      res.status(403).json({ error: "طلب غير مسموح من مصدر خارجي." });
+      return;
+    }
+  }
   void sdk.authenticateRequest(req).then((user) => {
     if (user.role !== "admin" || user.isCron) {
       res.status(403).json({ error: "تحتاج إلى صلاحية مدير لفتح لوحة الإدارة." });
@@ -274,7 +282,7 @@ export function registerAdminWebRoutes(app: Express) {
     }
 
     if (input.source === "osm") {
-      const feature = osmFeatures.find((item) => `${item.osmType}/${item.osmId}` === input.osmKey);
+      const feature = osmFeaturesByKey.get(input.osmKey);
       if (!feature) {
         res.status(404).json({ error: "عنصر OSM غير موجود في مصدر الخريطة الحالي." });
         return;
@@ -387,7 +395,7 @@ export function registerAdminWebRoutes(app: Express) {
       officialName?: string;
     } | undefined;
     if (input.status === "approved" && suggestion.source === "osm") {
-      const feature = osmFeatures.find((item) => `${item.osmType}/${item.osmId}` === suggestion.sourceKey);
+      const feature = osmFeaturesByKey.get(suggestion.sourceKey);
       if (!feature || feature.kind !== suggestion.targetKind) {
         res.status(409).json({ error: "لم يعد معلم OSM المقترح موجودًا في مصدر الخريطة الحالي." });
         return;

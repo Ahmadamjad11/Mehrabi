@@ -1,0 +1,15 @@
+.git
+.github
+node_modules
+dist
+.env
+.env.*
+*.log
+android
+ios
+.expo
+.vscode
+coverage
+tests
+plan.md
+TODO.md

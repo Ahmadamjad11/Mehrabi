@@ -90,9 +90,10 @@ export function createCorsMiddleware(
       next();
       return;
     }
-    const forwardedProto = req.headers["x-forwarded-proto"];
+    const trustProxy = Boolean(req.app?.get("trust proxy"));
+    const forwardedProto = trustProxy ? req.headers["x-forwarded-proto"] : undefined;
     const requestProto = (Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto?.split(",")[0])?.trim() || req.protocol;
-    const forwardedHost = req.headers["x-forwarded-host"];
+    const forwardedHost = trustProxy ? req.headers["x-forwarded-host"] : undefined;
     const requestHost = (Array.isArray(forwardedHost) ? forwardedHost[0] : forwardedHost?.split(",")[0])?.trim() || req.get("host");
     const requestOrigin = `${requestProto}://${requestHost}`;
     // The published web app and API share one origin. Browsers still send an Origin
