@@ -45,10 +45,10 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: |
-            platform-tools
-            platforms;android-36
           accept-android-sdk-licenses: false
+
+      - name: Install Android SDK packages
+        run: sdkmanager --install "platform-tools" "platforms;android-36"
 
       - name: Accept Android SDK licenses
         run: yes | sdkmanager --licenses
