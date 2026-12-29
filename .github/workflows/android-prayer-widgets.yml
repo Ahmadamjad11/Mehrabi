@@ -48,6 +48,10 @@ jobs:
           packages: |
             platform-tools
             platforms;android-36
+          accept-android-sdk-licenses: false
+
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
