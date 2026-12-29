@@ -5,7 +5,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.os.Bundle
 
-internal enum class PrayerWidgetKind(
+enum class PrayerWidgetKind(
   val providerClass: Class<out AppWidgetProvider>,
   val layoutId: Int,
 ) {
