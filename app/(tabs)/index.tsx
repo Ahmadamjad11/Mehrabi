@@ -32,6 +32,8 @@ import { useSyncedFavorites } from "@/hooks/useSyncedFavorites";
 import { buildMapLocationCandidates, rankMapLocationsByDistance } from "@/lib/mapLocations";
 import { createOsmHtml, createPickerHtml, EMPTY_COMMUNITY_MAP_POINTS, EMPTY_OFFICIAL_MAP_POINTS, OSM_COPYRIGHT_URL, OSM_MAP_FEATURES } from "@/lib/osmMapHtml";
 import { bearingToKaaba, formatClock, formatCountdown, getDynamicGreeting, getPrayerProgress, getJordanCalendarDate, getPrayerSchedule, getQiblaRotation, isQiblaAligned, isReliableCompassAccuracy, isValidCompassHeading, localizePrayerName, smoothCompassHeading } from "@/lib/prayerTimes";
+import { serializePrayerWidgetSnapshot } from "@/lib/prayerWidgetSnapshot";
+import { updatePrayerWidgets } from "@/modules/prayer-widgets";
 import { clearPrayerReminderSchedule, configurePrayerNotifications, schedulePrayerReminders } from "@/lib/prayerReminderNotifications";
 import { COLORS, styles } from "@/components/home/mehrabiStyles";
 import { trackAnalyticsEvent } from "@/lib/analytics";
@@ -92,6 +94,7 @@ export default function HomeScreen() {
   const [mapFocusLocation, setMapFocusLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [language, setLanguage] = useState<"ar" | "en">("ar");
   const [now, setNow] = useState(() => new Date());
+  const prayerWidgetSnapshotKeyRef = useRef<string | null>(null);
   const [compassHeading, setCompassHeading] = useState<number | null>(null);
   const [headingReady, setHeadingReady] = useState(false);
   const lastHeadingRef = useRef<number | null>(null);
@@ -507,6 +510,33 @@ export default function HomeScreen() {
       appStateSubscription.remove();
     };
   }, [language, locationEnabled]);
+
+  const syncPrayerWidgets = useCallback((force = false) => {
+    if (Platform.OS !== "android") return;
+    const current = new Date();
+    const jordanDate = getJordanCalendarDate(current);
+    const dateKey = `${jordanDate.getFullYear()}-${String(jordanDate.getMonth() + 1).padStart(2, "0")}-${String(jordanDate.getDate()).padStart(2, "0")}`;
+    const locationKey = userLocation
+      ? `${userLocation.lat.toFixed(3)},${userLocation.lng.toFixed(3)}`
+      : "amman-default";
+    const snapshotKey = `${dateKey}:${language}:${locationKey}`;
+    if (!force && prayerWidgetSnapshotKeyRef.current === snapshotKey) return;
+
+    prayerWidgetSnapshotKeyRef.current = snapshotKey;
+    updatePrayerWidgets(serializePrayerWidgetSnapshot(current, userLocation, language));
+  }, [language, userLocation]);
+
+  useEffect(() => {
+    syncPrayerWidgets();
+  }, [syncPrayerWidgets]);
+
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") syncPrayerWidgets(true);
+    });
+    return () => subscription.remove();
+  }, [syncPrayerWidgets]);
 
   const hasQiblaLocation = userLocation !== null;
 

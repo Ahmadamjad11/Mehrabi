@@ -1,0 +1,8 @@
+<resources>
+  <string name="prayer_widget_small_name">محرابي — صغير</string>
+  <string name="prayer_widget_medium_name">محرابي — متوسط</string>
+  <string name="prayer_widget_large_name">محرابي — كبير</string>
+  <string name="prayer_widget_small_description">الصلاة القادمة والعد التنازلي</string>
+  <string name="prayer_widget_medium_description">الصلاة السابقة والقادمة والتي تليها</string>
+  <string name="prayer_widget_large_description">مواقيت اليوم والصلاة القادمة</string>
+</resources>

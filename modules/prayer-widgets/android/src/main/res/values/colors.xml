@@ -1,0 +1,10 @@
+<resources>
+  <color name="prayer_widget_primary_text">#102D4A</color>
+  <color name="prayer_widget_secondary_text">#526575</color>
+  <color name="prayer_widget_accent">#B78B20</color>
+  <color name="prayer_widget_teal">#087F78</color>
+  <color name="prayer_widget_divider">#22384C5A</color>
+  <color name="prayer_widget_highlight_fill">#E2F2F0</color>
+  <color name="prayer_widget_row_fill">#00FFFFFF</color>
+  <color name="prayer_widget_background_fill">#F7F9FA</color>
+</resources>
